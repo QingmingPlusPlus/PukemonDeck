@@ -1818,67 +1818,28 @@ code {
   place-items: center;
   width: 26px;
   height: 26px;
-  border: 2px solid transparent;
-  border-radius: 999px;
-  background: var(--attr, #8a8f98);
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: #717782;
   color: #fff;
   font: inherit;
   font-size: 12px;
   font-weight: 700;
-  opacity: 0.62;
   cursor: pointer;
-  transition:
-    opacity 150ms,
-    border-color 150ms;
 }
 
 .attr-chip:hover {
-  opacity: 1;
+  box-shadow: 0 0 0 2px var(--accent-soft);
 }
 
 .attr-chip[aria-pressed='true'] {
-  border-color: var(--color-text);
-  box-shadow: 0 0 0 2px var(--accent-soft);
-  opacity: 1;
+  box-shadow: 0 0 0 1px var(--color-background), 0 0 0 3px var(--color-text);
 }
 
 .attr-chip:focus-visible {
   outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
-
-.attr-chip[data-attr='1'] {
-  --attr: #4caf50;
-}
-.attr-chip[data-attr='2'] {
-  --attr: #e8522f;
-}
-.attr-chip[data-attr='3'] {
-  --attr: #3b8fe0;
-}
-.attr-chip[data-attr='4'] {
-  --attr: #d9a400;
-}
-.attr-chip[data-attr='5'] {
-  --attr: #9a55c8;
-}
-.attr-chip[data-attr='6'] {
-  --attr: #a8602d;
-}
-.attr-chip[data-attr='7'] {
-  --attr: #3d4250;
-}
-.attr-chip[data-attr='8'] {
-  --attr: #7d8794;
-}
-.attr-chip[data-attr='9'] {
-  --attr: #e0689e;
-}
-.attr-chip[data-attr='10'] {
-  --attr: #c27a14;
-}
-.attr-chip[data-attr='11'] {
-  --attr: #a3a8b0;
+  outline-offset: 4px;
 }
 
 .icon-button:disabled {

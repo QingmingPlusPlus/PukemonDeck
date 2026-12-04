@@ -8,6 +8,7 @@ import type {
 import { CardResultPane } from './CardGrid'
 import DeckFilterPanel from './DeckFilterPanel'
 import Icon from './Icon'
+import { attributeIcons } from '../assets/attributes'
 
 const PAGE_SIZE = 48
 const KEYWORD_DELAY_MS = 300
@@ -226,7 +227,6 @@ export default function DeckCardLibrary({
               key={item.code}
               type="button"
               className="attr-chip"
-              data-attr={item.code}
               title={item.label}
               aria-label={item.label}
               aria-pressed={filters.attribute === item.code}
@@ -234,7 +234,11 @@ export default function DeckCardLibrary({
                 updateFilter('attribute', filters.attribute === item.code ? undefined : item.code)
               }
             >
-              {item.label.slice(0, 1)}
+              {attributeIcons[item.code] ? (
+                <img src={attributeIcons[item.code]} width={26} height={26} alt="" />
+              ) : (
+                item.label.slice(0, 1)
+              )}
             </button>
           ))}
         </div>
