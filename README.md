@@ -42,15 +42,15 @@ npm run dev    # 启动开发模式（支持热更新）
 ├─ resources/              # 应用运行时资源
 │  └─ icon.png
 ├─ data/                   # 开发用外部数据（不入 git，不进入安装包）
-│  ├─ README.md
-│  └─ deck.db              # 只读卡牌数据库，需手动放置
+│  └─ README.md
 ├─ docs/
 │  └─ db/
 │     └─ deck.sql          # 卡牌库建表语句（仅参考，不随应用打包）
 ├─ src/
 │  ├─ main/                # 主进程代码
 │  │  ├─ index.ts          # 应用入口、窗口创建、IPC
-│  │  ├─ db.ts             # SQLite 连接管理
+│  │  ├─ db.ts             # SQLite 连接管理与 JSON 导入
+│  │  ├─ card-data/        # 卡牌 JSON → 数据库的转换（表结构、转换、后台线程）
 │  │  └─ image-library.ts  # 图片复制、版本切换与受控读取
 │  ├─ preload/             # 预加载脚本（安全地向渲染进程暴露 API）
 │  │  ├─ index.ts
@@ -89,8 +89,8 @@ npm run dev    # 启动开发模式（支持热更新）
 每张卡展示卡图、名称、卡包、收集编号、类型、稀有度、HP 等基本信息；未导入或缺失卡图时显示占位内容。
 点击卡牌会打开详情弹窗，显示大卡图以及招式、特性、弱点/抵抗力、画师等完整信息。
 筛选和分页都在主进程通过 SQL 完成，渲染进程不会一次性加载全部卡牌。
-设置页显示当前数据库的完整路径与来源，并支持选择新文件覆盖导入。
-若卡牌库不可用，测试 Temp 会显示导入页，设置页也可以导入数据库。
+设置页显示当前数据库的路径、数据版本（JSON 的 SHA-256）和导入时间，并支持选择新 JSON 覆盖导入。
+若卡牌库不可用，测试 Temp 会显示导入页，设置页也可以导入卡牌数据。
 
 牌组构筑页左侧浏览全部卡牌，右侧管理已创建的牌组：
 
@@ -104,34 +104,31 @@ npm run dev    # 启动开发模式（支持热更新）
 
 应用使用两个互相独立的 SQLite 数据库：
 
-| 数据库                  | 位置                                                                                                       | 访问方式 | 说明                                                             |
-| ----------------------- | ---------------------------------------------------------------------------------------------------------- | -------- | ---------------------------------------------------------------- |
-| 卡牌库 `deck.db`        | 优先：`userData/data/deck.db`（用户导入）<br>否则：开发 `data/deck.db` / 可选 `<resourcesPath>/db/deck.db` | 只读     | 安装包默认不包含；用户导入的副本优先、跨重启保留，重新导入时覆盖 |
-| 用户库 `pukemondeck.db` | `app.getPath('userData')/data/`                                                                            | 读写     | 保存当前图片版本等应用设置，升级应用时保留                       |
+| 数据库                  | 位置                               | 访问方式 | 说明                                                   |
+| ----------------------- | ---------------------------------- | -------- | ------------------------------------------------------ |
+| 卡牌库 `deck.db`        | `userData/data/deck.db`            | 只读     | 首次启动创建空库，用户导入 JSON 后写入卡牌数据         |
+| 用户库 `pukemondeck.db` | `app.getPath('userData')/data/`   | 读写     | 保存当前图片版本等应用设置，升级应用时保留             |
 
 ### 卡牌库（外部数据）
 
-`deck.db` 体积约 18 MB，因此**不纳入 git，也默认不进入安装包**（见 `.gitignore` 和
-`electron-builder.yml`）。开发时仍可将数据库放到 `data/deck.db` 供本地查询，该文件不会在打包时被复制。
+卡牌数据来自外部 JSON 文件（如 `ptcg_chs_infos.json`），**不纳入 git，也不进入安装包**（见 `.gitignore` 和
+`electron-builder.yml`）。应用首次启动时在用户数据目录创建只有表结构的空库 `deck.db`，导入 JSON 后才有数据。
 
-应用按以下顺序解析卡牌库，并以**只读**方式打开（不做迁移）：
+- 导入方式：在设置页选择文件，或在测试 Temp 的导入页拖入 `.json` 文件。
+- 导入在后台线程中进行：JSON 先转换为临时数据库，全部写入成功后才替换 `deck.db`。
+  JSON 无效或转换失败时，原有数据保持不变；原始 JSON 文件不会被修改。
+- 导入成功后，源文件的 SHA-256、文件名、导入时间和转换规则版本写入 `ptcg_meta` 表。
+  设置页显示 hash 前 8 位，悬停可查看完整值。后续对战功能将用此 hash 判断双方卡牌数据是否为同一版本。
+- 每次导入都会整体替换原有卡牌数据。可在设置页清空数据，恢复为空库。
+- 导入前由表约束校验数据结构，字段对应关系与 `pukemon_db/script/sqlite.py` 一致。
 
-1. 用户导入的副本：`app.getPath('userData')/data/deck.db`。此文件在用户数据目录中，重启后仍然保留，也不会被应用升级覆盖。
-2. 可选的外部副本：开发时读取项目根的 `data/deck.db`；打包后可手动放置到 `<resources>/db/deck.db`，默认不存在。
-
-- 正式安装包默认没有卡牌数据库。可从首页进入设置，使用系统文件选择框导入，也可在测试 Temp
-  的导入页拖入 `.db` / `.sqlite` 文件。
-- 导入前会校验文件是否为包含 `ptcg_card`、`ptcg_dict` 等核心表的 SQLite 数据库。
-- 校验通过后，文件会复制到 `app.getPath('userData')/data/deck.db`，无需重启即可在测试 Temp 中浏览牌库。
-  Windows 正式版通常位于 `%APPDATA%/PukemonDeck/data/deck.db`，设置页会显示当前环境的准确路径。
-- 进入应用后，可在“设置”页重新导入；每次导入成功都会覆盖此前导入的 `deck.db`，原始所选文件不会被修改。
-
-连接代码见 `src/main/db.ts`：
+转换代码位于 `src/main/card-data/`：`schema.ts`（建表语句）、`convert.ts`（字段映射）、
+`build.ts`（读取、hash、写入）、`worker.ts` 与 `worker-client.ts`（后台线程）。连接管理见 `src/main/db.ts`：
 
 ```ts
 import { openCardDatabase, getCardDatabase, getUserDatabase } from './db'
 
-openCardDatabase() // 启动时尝试打开；失败只记录状态，不抛异常
+openCardDatabase() // 启动时打开；文件不存在时创建空库。失败只记录状态，不抛异常
 const cards = getCardDatabase() // 查询入口，未打开时抛错
 const user = getUserDatabase() // 可读写，持久保存在用户目录
 ```
@@ -139,7 +136,7 @@ const user = getUserDatabase() // 可读写，持久保存在用户目录
 渲染进程通过 preload 暴露的 `window.api.cardDb` 读取状态并导入：
 
 ```ts
-const status = await window.api.cardDb.status() // { ok, path, error, source }
+const status = await window.api.cardDb.status() // { ok, path, error, hash, importedAt }
 const next = await window.api.cardDb.pickAndImport() // 系统文件选择框
 const dropped = await window.api.cardDb.importFromPath(path) // 拖放导入
 const options = await window.api.cardDb.getFilterOptions()

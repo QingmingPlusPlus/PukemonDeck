@@ -65,7 +65,7 @@ function ImportData({ status, importing, onPick, onDropFile }: ImportDataProps):
         role="button"
         tabIndex={importing ? -1 : 0}
         aria-disabled={importing}
-        aria-label="导入卡牌数据库"
+        aria-label="导入卡牌数据"
         onClick={importing ? undefined : onPick}
         onKeyDown={handleZoneKeyDown}
         onDragOver={handleDragOver}
@@ -79,7 +79,7 @@ function ImportData({ status, importing, onPick, onDropFile }: ImportDataProps):
         <p className="import-data__drop-title">
           {importing ? '正在导入…' : dragging ? '松开以导入' : '拖放或点击选择'}
         </p>
-        <p className="import-data__drop-types">.db / .sqlite</p>
+        <p className="import-data__drop-types">.json</p>
       </div>
       {status.error && (
         <p className="import-data__error" role="alert">

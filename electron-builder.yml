@@ -9,7 +9,7 @@ files:
   - '!{.eslintcache,eslint.config.mjs,.prettierignore,.prettierrc.yaml,dev-app-update.yml,CHANGELOG.md,README.md}'
   - '!{.env,.env.*,.npmrc,pnpm-lock.yaml}'
   - '!{tsconfig.json,tsconfig.node.json,tsconfig.web.json}'
-  # 卡牌数据库不随安装包分发，首次启动时由用户导入。
+  # 卡牌数据来自用户导入的 JSON，不随安装包分发。
   - '!data/**'
   # 仅开发期参考文档，不随应用发布。
   - '!docs/**'

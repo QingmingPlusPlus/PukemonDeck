@@ -1,139 +1,118 @@
 import Database from 'better-sqlite3'
 import { app, dialog, type BrowserWindow } from 'electron'
-import {
-  copyFileSync,
-  existsSync,
-  mkdirSync,
-  openSync,
-  readSync,
-  closeSync,
-  renameSync,
-  rmSync,
-  unlinkSync
-} from 'fs'
-import { dirname, join } from 'path'
-import type { CardDatabaseSource, CardDatabaseStatus } from '../shared/card-db'
+import { closeSync, existsSync, mkdirSync, openSync, readSync, renameSync, rmSync } from 'fs'
+import { join } from 'path'
+import type { CardDatabaseStatus } from '../shared/card-db'
+import { createEmptyCardDatabase } from './card-data/build'
+import { buildCardDatabaseInWorker } from './card-data/worker-client'
 
-/** 导入时必须存在的核心表，见 docs/db/deck.sql。 */
+/** 打开时必须存在的核心表，见 docs/db/deck.sql。 */
 const REQUIRED_TABLES = ['ptcg_card', 'ptcg_dict'] as const
 
 const SQLITE_HEADER = 'SQLite format 3\0'
 
+interface CardDatabaseInfo {
+  hasData: boolean
+  hash: string | null
+  importedAt: string | null
+}
+
+const EMPTY_INFO: CardDatabaseInfo = { hasData: false, hash: null, importedAt: null }
+
 let cardDb: Database.Database | null = null
 let cardDbError: string | null = null
 let cardDbPath: string | null = null
-let cardDbSource: CardDatabaseSource | null = null
+let cardDbInfo: CardDatabaseInfo = EMPTY_INFO
 let userDb: Database.Database | null = null
 
-/**
- * 用户导入的卡牌库路径。位于每用户数据目录，重启后仍保留，
- * 优先于开发环境或手动放置的外部副本。
- */
-export function getImportedCardDatabasePath(): string {
-  return join(app.getPath('userData'), 'data', 'deck.db')
+function getDataDir(): string {
+  return join(app.getPath('userData'), 'data')
 }
 
 /**
- * 可选的外部卡牌库路径，默认安装包不包含数据库。
- * - 开发/预览：项目根的 data/deck.db
- * - 打包后：<resourcesPath>/db/deck.db（可手动放置）
- */
-export function getBundledCardDatabasePath(): string {
-  if (app.isPackaged) {
-    return join(process.resourcesPath, 'db', 'deck.db')
-  }
-  return join(__dirname, '../../data/deck.db')
-}
-
-/**
- * 按解析顺序得到当前应使用的卡牌库路径：
- * 1. 用户导入的副本（userData/data/deck.db）
- * 2. 开发环境或手动放置的外部副本
- * 两者都不存在时返回外部副本路径，便于在状态中提示。
+ * 卡牌库路径。卡牌数据来自用户导入的 JSON，不随安装包分发，
+ * 因此只存在于每用户数据目录，重启和升级后仍然保留。
  */
 export function getCardDatabasePath(): string {
-  const imported = getImportedCardDatabasePath()
-  if (existsSync(imported)) return imported
-  return getBundledCardDatabasePath()
-}
-
-function getOpenPath(): string {
-  return cardDbPath ?? getCardDatabasePath()
+  return join(getDataDir(), 'deck.db')
 }
 
 /**
- * 打开只读卡牌库。失败时不抛异常，而是记录原因，
- * 由渲染进程根据 getCardDatabaseStatus() 显示导入页。
- *
- * 解析顺序：用户导入副本 → 开发环境或手动放置的外部副本。
- * 若导入副本存在但无法打开，不会回退到外部副本，以免掩盖损坏文件。
+ * 打开只读卡牌库；首次启动时先创建只有表结构的空库。
+ * 失败时不抛异常，而是记录原因，由渲染进程根据状态显示导入页。
+ * 已有文件但无法打开时不会被覆盖，以免掩盖损坏文件。
  */
-export function openCardDatabase(reportMissing = true): CardDatabaseStatus {
+export function openCardDatabase(): CardDatabaseStatus {
   closeCardDatabase()
 
-  const imported = getImportedCardDatabasePath()
-  if (existsSync(imported)) {
-    return tryOpenCardDatabase(imported, 'imported')
+  const path = getCardDatabasePath()
+  if (!existsSync(path)) {
+    try {
+      installEmptyCardDatabase()
+    } catch (error) {
+      cardDbError = `创建卡牌数据库失败：${toCardDbError(error)}`
+      cardDbPath = path
+      return getCardDatabaseStatus()
+    }
   }
 
-  const bundled = getBundledCardDatabasePath()
-  if (existsSync(bundled)) {
-    return tryOpenCardDatabase(bundled, 'bundled')
-  }
-
-  cardDbError = reportMissing ? '未找到卡牌数据库文件' : null
-  cardDbPath = bundled
-  cardDbSource = null
-  return getCardDatabaseStatus()
+  return tryOpenCardDatabase(path)
 }
 
-function tryOpenCardDatabase(path: string, source: CardDatabaseSource): CardDatabaseStatus {
+function tryOpenCardDatabase(path: string): CardDatabaseStatus {
   try {
-    cardDb = openReadonlyCardDatabase(path)
+    const db = openReadonlyCardDatabase(path)
+    try {
+      cardDbInfo = readCardInfo(db)
+    } catch (error) {
+      db.close()
+      throw error
+    }
+    cardDb = db
     cardDbError = null
-    cardDbPath = path
-    cardDbSource = source
   } catch (error) {
     cardDb = null
+    cardDbInfo = EMPTY_INFO
     cardDbError = toCardDbError(error)
-    cardDbPath = path
-    cardDbSource = null
   }
+  cardDbPath = path
 
   return getCardDatabaseStatus()
 }
 
 export function getCardDatabaseStatus(): CardDatabaseStatus {
   return {
-    ok: cardDb !== null,
-    path: getOpenPath(),
+    // 空库（尚未导入 JSON）视为不可用，渲染进程据此显示导入页。
+    ok: cardDb !== null && cardDbInfo.hasData,
+    path: cardDbPath ?? getCardDatabasePath(),
     error: cardDbError,
-    source: cardDbSource
+    hash: cardDbInfo.hash,
+    importedAt: cardDbInfo.importedAt
   }
 }
 
 /**
- * 查询入口。数据缺失时主动抛错，避免上层静默拿到空结果。
+ * 查询入口。数据库未打开时主动抛错，避免上层静默拿到空结果。
  */
 export function getCardDatabase(): Database.Database {
   if (!cardDb) {
-    throw new Error(cardDbError ?? `卡牌数据库未打开：${getOpenPath()}`)
+    throw new Error(cardDbError ?? `卡牌数据库未打开：${cardDbPath ?? getCardDatabasePath()}`)
   }
   return cardDb
 }
 
 /**
- * 弹出系统文件选择框并导入所选数据库。
+ * 弹出系统文件选择框并导入所选 JSON。
  * 用户取消时返回当前状态，并带上 cancelled: true。
  */
 export async function pickAndImportCardDatabase(
   browserWindow?: BrowserWindow | null
 ): Promise<CardDatabaseStatus> {
   const options: Electron.OpenDialogOptions = {
-    title: '选择卡牌数据库',
+    title: '选择卡牌数据',
     properties: ['openFile'],
     filters: [
-      { name: '卡牌数据库', extensions: ['db', 'sqlite'] },
+      { name: '卡牌数据', extensions: ['json'] },
       { name: '所有文件', extensions: ['*'] }
     ]
   }
@@ -149,16 +128,14 @@ export async function pickAndImportCardDatabase(
   return importCardDatabase(result.filePaths[0])
 }
 
+/** 确认后清空卡牌数据（恢复为只有表结构的空库）。 */
 export async function confirmAndClearCardDatabase(
   browserWindow?: BrowserWindow | null
 ): Promise<CardDatabaseStatus> {
-  const path = getImportedCardDatabasePath()
-  if (!existsSync(path)) return openCardDatabase(false)
-
   const options: Electron.MessageBoxOptions = {
     type: 'warning',
-    message: '删除已导入的牌库数据库副本？',
-    buttons: ['取消', '清除'],
+    message: '清空卡牌数据？',
+    buttons: ['取消', '清空'],
     defaultId: 0,
     cancelId: 0,
     noLink: true
@@ -169,22 +146,21 @@ export async function confirmAndClearCardDatabase(
 
   if (response !== 1) return { ...getCardDatabaseStatus(), cancelled: true }
 
+  closeCardDatabase()
   try {
-    closeCardDatabase()
-    rmSync(path, { force: true })
+    installEmptyCardDatabase()
   } catch (error) {
-    const status = cardDb ? getCardDatabaseStatus() : openCardDatabase(false)
-    return { ...status, error: `清除牌库数据库失败：${toCardDbError(error)}` }
+    return { ...openCardDatabase(), error: `清空卡牌数据失败：${toCardDbError(error)}` }
   }
 
-  return openCardDatabase(false)
+  return tryOpenCardDatabase(getCardDatabasePath())
 }
 
 /**
- * 校验源文件后复制到 userData/data/deck.db（先拷到临时文件再重命名），
- * 然后重新以只读方式打开。
+ * 导入卡牌 JSON：在 worker 中转换为临时库并写入文件 hash，
+ * 校验通过后才关闭旧连接并整体替换 deck.db；任何一步失败都保留原有数据。
  */
-export function importCardDatabase(sourcePath: string): CardDatabaseStatus {
+export async function importCardDatabase(sourcePath: string): Promise<CardDatabaseStatus> {
   if (typeof sourcePath !== 'string' || sourcePath.trim() === '') {
     return { ...getCardDatabaseStatus(), error: '无效的文件路径' }
   }
@@ -194,42 +170,59 @@ export function importCardDatabase(sourcePath: string): CardDatabaseStatus {
     return { ...getCardDatabaseStatus(), error: '未找到所选文件' }
   }
 
+  const temp = createTempPath()
   try {
-    assertValidCardDatabase(source)
+    await buildCardDatabaseInWorker(source, temp)
+    assertValidCardDatabase(temp)
   } catch (error) {
-    // 新文件校验失败时保留当前数据库连接和设置页状态。
+    rmSync(temp, { force: true })
     return { ...getCardDatabaseStatus(), error: toCardDbError(error) }
   }
 
-  // 校验通过后再关闭已打开的句柄，避免校验失败时中断当前连接。
+  // 新库已准备好，再关闭旧句柄并替换。
   closeCardDatabase()
-
-  const dest = getImportedCardDatabasePath()
-  const destDir = dirname(dest)
-  mkdirSync(destDir, { recursive: true })
-  const temp = join(destDir, `deck.db.${process.pid}.${Date.now()}.tmp`)
-
   try {
-    copyFileSync(source, temp)
-    if (existsSync(dest)) {
-      unlinkSync(dest)
-    }
-    renameSync(temp, dest)
+    installCardDatabaseFile(temp)
   } catch (error) {
-    if (existsSync(temp)) {
-      try {
-        unlinkSync(temp)
-      } catch {
-        // 忽略清理失败，下面会返回复制错误。
-      }
-    }
-    cardDbError = `导入卡牌数据库失败：${toCardDbError(error)}`
-    cardDbPath = dest
-    cardDbSource = null
-    return getCardDatabaseStatus()
+    rmSync(temp, { force: true })
+    return { ...openCardDatabase(), error: `导入卡牌数据失败：${toCardDbError(error)}` }
   }
 
-  return tryOpenCardDatabase(dest, 'imported')
+  return tryOpenCardDatabase(getCardDatabasePath())
+}
+
+function createTempPath(): string {
+  const dir = getDataDir()
+  mkdirSync(dir, { recursive: true })
+  return join(dir, `deck.db.${process.pid}.${Date.now()}.tmp`)
+}
+
+/** 用 temp 替换 deck.db；替换失败时恢复旧文件。 */
+function installCardDatabaseFile(temp: string): void {
+  const dest = getCardDatabasePath()
+  const backup = `${dest}.bak`
+  rmSync(backup, { force: true })
+
+  const hadOld = existsSync(dest)
+  if (hadOld) renameSync(dest, backup)
+  try {
+    renameSync(temp, dest)
+  } catch (error) {
+    if (hadOld) renameSync(backup, dest)
+    throw error
+  }
+  rmSync(backup, { force: true })
+}
+
+function installEmptyCardDatabase(): void {
+  const temp = createTempPath()
+  try {
+    createEmptyCardDatabase(temp)
+    installCardDatabaseFile(temp)
+  } catch (error) {
+    rmSync(temp, { force: true })
+    throw error
+  }
 }
 
 /**
@@ -239,7 +232,7 @@ export function importCardDatabase(sourcePath: string): CardDatabaseStatus {
 export function getUserDatabase(): Database.Database {
   if (userDb) return userDb
 
-  const dir = join(app.getPath('userData'), 'data')
+  const dir = getDataDir()
   mkdirSync(dir, { recursive: true })
 
   const db = new Database(join(dir, 'pukemondeck.db'))
@@ -284,7 +277,7 @@ function closeCardDatabase(): void {
   cardDb?.close()
   cardDb = null
   cardDbPath = null
-  cardDbSource = null
+  cardDbInfo = EMPTY_INFO
   cardDbError = null
 }
 
@@ -321,13 +314,34 @@ function openReadonlyCardDatabase(path: string): Database.Database {
   return db
 }
 
+/** 是否已有卡牌，以及导入时记录的 JSON hash；旧版导入的库没有 ptcg_meta，hash 为 null。 */
+function readCardInfo(db: Database.Database): CardDatabaseInfo {
+  const present = db.prepare('SELECT EXISTS (SELECT 1 FROM ptcg_card) AS present').get() as {
+    present: number
+  }
+
+  let rows: { key: string; value: string }[] = []
+  try {
+    rows = db.prepare('SELECT key, value FROM ptcg_meta').all() as { key: string; value: string }[]
+  } catch {
+    // 没有 ptcg_meta 表时忽略。
+  }
+  const meta = new Map(rows.map((row) => [row.key, row.value]))
+
+  return {
+    hasData: present.present === 1,
+    hash: meta.get('json_sha256') ?? null,
+    importedAt: meta.get('imported_at') ?? null
+  }
+}
+
 function assertSqliteHeader(path: string): void {
   const fd = openSync(path, 'r')
   try {
     const buffer = Buffer.alloc(SQLITE_HEADER.length)
     const bytesRead = readSync(fd, buffer, 0, buffer.length, 0)
     if (bytesRead < buffer.length || buffer.toString('utf8') !== SQLITE_HEADER) {
-      throw new Error('所选文件不是有效的 SQLite 数据库')
+      throw new Error('卡牌数据库文件已损坏')
     }
   } finally {
     closeSync(fd)
@@ -337,10 +351,10 @@ function assertSqliteHeader(path: string): void {
 function toCardDbError(error: unknown): string {
   const message = error instanceof Error ? error.message : String(error)
   if (/not a database|SQLITE_NOTADB|file is not a database/i.test(message)) {
-    return '所选文件不是有效的 SQLite 数据库'
+    return '卡牌数据库文件已损坏'
   }
   if (/ENOENT|no such file/i.test(message)) {
-    return '未找到卡牌数据库文件'
+    return '未找到所选文件'
   }
   return message
 }

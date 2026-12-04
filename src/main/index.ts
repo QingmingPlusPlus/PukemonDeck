@@ -121,19 +121,19 @@ app.whenReady().then(() => {
       cardDbBusy = false
     }
   })
-  ipcMain.handle('card-db:import-from-path', (_event, filePath: unknown) => {
+  ipcMain.handle('card-db:import-from-path', async (_event, filePath: unknown) => {
     if (cardDbBusy || isCardImageImporting()) {
       return { ...getCardDatabaseStatus(), error: '已有数据操作正在进行' }
     }
     if (typeof filePath !== 'string') {
-      return {
-        ok: false,
-        path: '',
-        error: '无效的文件路径',
-        source: null
-      }
+      return { ...getCardDatabaseStatus(), error: '无效的文件路径' }
     }
-    return importCardDatabase(filePath)
+    cardDbBusy = true
+    try {
+      return await importCardDatabase(filePath)
+    } finally {
+      cardDbBusy = false
+    }
   })
   ipcMain.handle('card-db:clear-imported', async (event) => {
     if (cardDbBusy || isCardImageImporting()) {

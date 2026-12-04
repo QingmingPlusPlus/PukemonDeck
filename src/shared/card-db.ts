@@ -11,18 +11,17 @@ import type {
   CollectionOption
 } from './card-query'
 
-/** 当前打开的卡牌库来源。 */
-export type CardDatabaseSource = 'imported' | 'bundled'
-
 export interface CardDatabaseStatus {
-  /** 是否成功打开卡牌库 */
+  /** 卡牌库已打开且包含卡牌数据；首次启动的空库为 false */
   ok: boolean
-  /** 当前使用（或尝试打开）的卡牌库绝对路径 */
+  /** 卡牌库的绝对路径 */
   path: string
-  /** 打开失败的原因；成功时为 null */
+  /** 打开或导入失败的原因；成功时为 null */
   error: string | null
-  /** 成功打开时的来源；未打开时为 null */
-  source: CardDatabaseSource | null
+  /** 导入的 JSON 文件的 SHA-256（小写十六进制）；空库或旧版导入的库为 null */
+  hash: string | null
+  /** 最近一次导入 JSON 的时间（ISO 8601）；未知时为 null */
+  importedAt: string | null
   /** 用户取消了系统对话框中的操作 */
   cancelled?: boolean
 }
@@ -31,13 +30,13 @@ export interface CardDatabaseStatus {
 export interface CardDatabaseApi {
   /** 读取当前连接状态（不会重新打开文件） */
   status: () => Promise<CardDatabaseStatus>
-  /** 按解析顺序重新检测并打开卡牌库 */
+  /** 重新检测并打开卡牌库 */
   reload: () => Promise<CardDatabaseStatus>
-  /** 打开系统文件选择框并导入所选数据库；取消选择时 cancelled 为 true */
+  /** 打开系统文件选择框并导入所选 JSON；取消选择时 cancelled 为 true */
   pickAndImport: () => Promise<CardDatabaseStatus>
-  /** 导入给定路径的数据库文件（用于拖放） */
+  /** 导入给定路径的 JSON 文件（用于拖放） */
   importFromPath: (filePath: string) => Promise<CardDatabaseStatus>
-  /** 确认后删除应用保存的导入副本，并重新检测卡牌库 */
+  /** 确认后清空卡牌数据，恢复为空库 */
   clearImported: () => Promise<CardDatabaseStatus>
   /** 将拖放的 File 解析为本地绝对路径（Electron webUtils） */
   getPathForFile: (file: File) => string

@@ -76,8 +76,9 @@ function App(): React.JSX.Element {
         setStatus({
           ok: false,
           path: '',
-          source: null,
-          error: error instanceof Error ? error.message : '读取牌库状态失败'
+          error: error instanceof Error ? error.message : '读取牌库状态失败',
+          hash: null,
+          importedAt: null
         })
       })
     window.api.cardImage
@@ -126,10 +127,11 @@ function App(): React.JSX.Element {
       const filePath = window.api.cardDb.getPathForFile(file)
       if (!filePath) {
         setStatus((current) => ({
-          ok: false,
+          ok: current?.ok ?? false,
           path: current?.path ?? '',
           error: '无法读取拖入的文件，请手动选择',
-          source: current?.source ?? null
+          hash: current?.hash ?? null,
+          importedAt: current?.importedAt ?? null
         }))
         return
       }
@@ -150,7 +152,7 @@ function App(): React.JSX.Element {
     } catch (error) {
       setStatus((current) =>
         current
-          ? { ...current, error: error instanceof Error ? error.message : '清除牌库数据库失败' }
+          ? { ...current, error: error instanceof Error ? error.message : '清空卡牌数据失败' }
           : current
       )
     } finally {

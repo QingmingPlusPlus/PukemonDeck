@@ -29,12 +29,6 @@ function Settings({
   onImportImages,
   onCancelImages
 }: SettingsProps): React.JSX.Element {
-  const sourceText =
-    status.source === 'imported'
-      ? '用户导入'
-      : status.source === 'bundled'
-        ? '开发/外部数据'
-        : '未知'
   const progressPercent = imageProgress
     ? imageProgress.total > 0
       ? Math.round((imageProgress.processed / imageProgress.total) * 100)
@@ -56,17 +50,17 @@ function Settings({
             <button
               className="button button--danger"
               type="button"
-              disabled={busy || status.source !== 'imported'}
-              title="删除已导入的数据库副本"
+              disabled={busy || !status.ok}
+              title="清空卡牌数据"
               onClick={onClear}
             >
-              {clearing ? '清除中…' : '清除'}
+              {clearing ? '清空中…' : '清空'}
             </button>
             <button
               className="button button--primary"
               type="button"
               disabled={busy}
-              title={status.ok ? '选择新的数据库文件并覆盖当前数据' : '选择数据库文件'}
+              title={status.ok ? '选择新的 JSON 并覆盖当前数据' : '选择 JSON 文件'}
               onClick={onImport}
             >
               {importing ? '导入中…' : status.ok ? '更换' : '导入'}
@@ -79,8 +73,20 @@ function Settings({
           <dd>
             <code>{status.path || '—'}</code>
           </dd>
-          <dt>来源</dt>
-          <dd>{sourceText}</dd>
+          {status.hash && (
+            <>
+              <dt>版本</dt>
+              <dd>
+                <code title={status.hash}>{status.hash.slice(0, 8)}</code>
+              </dd>
+            </>
+          )}
+          {status.importedAt && (
+            <>
+              <dt>导入</dt>
+              <dd>{formatDate(status.importedAt)}</dd>
+            </>
+          )}
         </dl>
 
         {status.error && (

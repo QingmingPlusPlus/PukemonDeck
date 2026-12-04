@@ -1,10 +1,16 @@
--- data/ptcg_chs_infos.json 的 SQLite 表结构。
+-- 卡牌库表结构。带字段说明的完整版本，仅作参考，不被应用读取。
 -- 编码字段使用 TEXT 以保留前导零；JSON 数组拆为子表，键均使用源数据字段。
 -- 同一卡牌 id 可出现在多个商品中，因此卡牌及子表使用 collection_id + card_id 关联。
 -- 枚举注释以 JSON 字典为准；仅出现在卡牌数据、但未收入字典的值单独标明。
 
 -- 启用外键约束。
 PRAGMA foreign_keys = ON;
+
+-- 元数据表：应用导入 JSON 时写入。运行时的建表语句见 src/main/card-data/schema.ts，两处保持同步。
+CREATE TABLE ptcg_meta (
+    key    TEXT PRIMARY KEY,                   -- json_sha256、json_name、imported_at、transform_version
+    value  TEXT NOT NULL                       -- json_sha256 为源 JSON 文件原始字节的 SHA-256
+);
 
 -- 字典表：保存 dict 下所有分类的字典项。
 CREATE TABLE ptcg_dict (
