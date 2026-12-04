@@ -9,6 +9,7 @@ interface CardDetailModalProps {
   error: string | null
   onClose: () => void
   onAddCard?: (card: CardSummary) => void
+  canAdd?: (card: CardSummary) => boolean
 }
 
 function CardDetailModal({
@@ -16,6 +17,7 @@ function CardDetailModal({
   loading,
   error,
   onClose,
+  canAdd,
   onAddCard
 }: CardDetailModalProps): React.JSX.Element {
   const closeRef = useRef<HTMLButtonElement>(null)
@@ -63,8 +65,9 @@ function CardDetailModal({
             <button
               type="button"
               className="icon-button card-modal__add"
-              aria-label={`将${detail.name}添加到默认牌组`}
-              title="添加到默认牌组"
+              aria-label={`将${detail.name}添加到牌组`}
+              title={canAdd?.(detail) === false ? '已达上限' : '添加到牌组'}
+              disabled={canAdd?.(detail) === false}
               onClick={() => onAddCard(detail)}
             >
               <Icon name="plus" size={18} />

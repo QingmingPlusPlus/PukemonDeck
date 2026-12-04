@@ -3,11 +3,13 @@ import ImportData from './components/ImportData'
 import CardBrowse from './components/CardBrowse'
 import CollectionBrowse from './components/CollectionBrowse'
 import DeckBrowse from './components/DeckBrowse'
+import DeckBuilder from './components/DeckBuilder'
 import Icon from './components/Icon'
 import Settings from './components/Settings'
 import type { CardDatabaseStatus } from '../../shared/card-db'
 import type { CardImageProgress, CardImageStatus } from '../../shared/card-image'
 import type { CardSummary } from '../../shared/card-query'
+import { DECK_SIZE, MAX_COPIES } from '../../shared/decks'
 
 const HOME_PAGES = {
   decks: { label: '牌组', icon: 'deck' },
@@ -189,7 +191,17 @@ function App(): React.JSX.Element {
             ? { kind: 'no-deck', message: '请先创建牌组' }
             : { kind: 'added', message: `已添加到「${deckName}」` }
         ),
-      () => setAddFeedback({ kind: 'error', message: '添加卡牌失败，请重试' })
+      (error: unknown) => {
+        const text = error instanceof Error ? error.message : ''
+        setAddFeedback({
+          kind: 'error',
+          message: text.includes('deck-full')
+            ? `牌组已满 ${DECK_SIZE} 张`
+            : text.includes('copy-limit')
+              ? `同名卡最多 ${MAX_COPIES} 张`
+              : '添加卡牌失败，请重试'
+        })
+      }
     )
   }
 
@@ -244,7 +256,7 @@ function App(): React.JSX.Element {
   }
 
   let pageContent: React.ReactNode = null
-  if (page !== 'decks') {
+  if (page === 'decks' || page === 'settings' || page === 'temp') {
     if (!status || !imageStatus) {
       pageContent = (
         <div className="app-centered">
@@ -278,6 +290,8 @@ function App(): React.JSX.Element {
           />
         </div>
       )
+    } else if (page === 'decks') {
+      pageContent = <DeckBuilder />
     } else {
       pageContent = (
         <div id="app-panel" role="tabpanel" aria-labelledby={`${activeTab}-tab`}>
@@ -340,7 +354,7 @@ function App(): React.JSX.Element {
         ) : (
           <h1 className="app-header__title">{HOME_PAGES[page].label}</h1>
         )}
-        {page !== 'decks' && (
+        {(
           <button
             className="icon-button theme-toggle"
             type="button"

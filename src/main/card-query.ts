@@ -727,9 +727,27 @@ function buildFilterClause(
   if (filters.keyword) {
     const pattern = `%${escapeLike(filters.keyword)}%`
     where.push(
-      `(c.name LIKE ? ESCAPE '\\' OR c.collection_number LIKE ? ESCAPE '\\' OR col.name LIKE ? ESCAPE '\\')`
+      `(c.name LIKE ? ESCAPE '\\'
+        OR c.collection_number LIKE ? ESCAPE '\\'
+        OR col.name LIKE ? ESCAPE '\\'
+        OR c.rule_text LIKE ? ESCAPE '\\'
+        OR EXISTS (
+          SELECT 1 FROM ptcg_card_ability ka
+          WHERE ka.collection_id = c.collection_id AND ka.card_id = c.id
+            AND (ka.ability_name LIKE ? ESCAPE '\\' OR ka.ability_text LIKE ? ESCAPE '\\')
+        )
+        OR EXISTS (
+          SELECT 1 FROM ptcg_card_feature kf
+          WHERE kf.collection_id = c.collection_id AND kf.card_id = c.id
+            AND (kf.feature_name LIKE ? ESCAPE '\\' OR kf.feature_desc LIKE ? ESCAPE '\\')
+        )
+        OR EXISTS (
+          SELECT 1 FROM ptcg_card_skill ks
+          WHERE ks.collection_id = c.collection_id AND ks.card_id = c.id
+            AND (ks.name LIKE ? ESCAPE '\\' OR ks.description LIKE ? ESCAPE '\\')
+        ))`
     )
-    params.push(pattern, pattern, pattern)
+    params.push(...Array.from({ length: 10 }, () => pattern))
   }
   if (filters.series) {
     where.push('col.series = ?')

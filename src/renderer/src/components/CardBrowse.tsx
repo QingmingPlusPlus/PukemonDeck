@@ -168,7 +168,7 @@ function CardBrowse({ scope, title, onAddCard }: CardBrowseProps): React.JSX.Ele
             <input
               type="search"
               aria-label="搜索卡牌"
-              placeholder="名称 / 编号 / 卡包"
+              placeholder="名称 / 招式 / 特性 / 规则 / 编号"
               value={keywordInput}
               onChange={(event) => setKeywordInput(event.target.value)}
             />
@@ -390,14 +390,19 @@ function CardBrowse({ scope, title, onAddCard }: CardBrowseProps): React.JSX.Ele
   )
 }
 
-interface DictSelectProps {
+export interface DictSelectProps {
   label: string
   value: string | undefined
   options: DictOption[] | undefined
   onChange: (value: string | undefined) => void
 }
 
-function DictSelect({ label, value, options, onChange }: DictSelectProps): React.JSX.Element {
+export function DictSelect({
+  label,
+  value,
+  options,
+  onChange
+}: DictSelectProps): React.JSX.Element {
   return (
     <select
       className="browse__select"

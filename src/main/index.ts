@@ -17,7 +17,17 @@ import {
   sanitizeQuery,
   searchCards
 } from './card-query'
-import { addCardToDefaultDeck, createDeck, getDeckCards, listDecks, setDefaultDeck } from './decks'
+import {
+  addCardToDefaultDeck,
+  addCardToDeck,
+  createDeck,
+  deleteDeck,
+  getDeckCards,
+  listDecks,
+  renameDeck,
+  setDeckCardQuantity,
+  setDefaultDeck
+} from './decks'
 import {
   cancelCardImageImport,
   cleanupCardImageLibrary,
@@ -158,6 +168,20 @@ app.whenReady().then(() => {
   ipcMain.handle('decks:cards', (_event, deckId: unknown) => getDeckCards(deckId))
   ipcMain.handle('decks:add-card', (_event, collectionId: unknown, cardId: unknown) =>
     addCardToDefaultDeck(collectionId, cardId)
+  )
+  ipcMain.handle('decks:rename', (_event, deckId: unknown, name: unknown) =>
+    renameDeck(deckId, name)
+  )
+  ipcMain.handle('decks:remove', (_event, deckId: unknown) => deleteDeck(deckId))
+  ipcMain.handle(
+    'decks:add-to-deck',
+    (_event, deckId: unknown, collectionId: unknown, cardId: unknown) =>
+      addCardToDeck(deckId, collectionId, cardId)
+  )
+  ipcMain.handle(
+    'decks:set-quantity',
+    (_event, deckId: unknown, collectionId: unknown, cardId: unknown, quantity: unknown) =>
+      setDeckCardQuantity(deckId, collectionId, cardId, quantity)
   )
 
   // Default open or close DevTools by F12 in development

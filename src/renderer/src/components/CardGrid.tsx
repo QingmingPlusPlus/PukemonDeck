@@ -21,15 +21,17 @@ export function CardGridSkeleton(): React.JSX.Element {
 interface CardTileProps {
   card: CardGridItem
   onSelect: (card: CardSummary) => void
+  canAdd?: (card: CardSummary) => boolean
   onAddCard?: (card: CardSummary) => void
 }
 
 type CardGridItem = CardSummary & { quantity?: number; unavailable?: boolean }
 
-function CardTile({ card, onSelect, onAddCard }: CardTileProps): React.JSX.Element {
+function CardTile({ card, onSelect, canAdd, onAddCard }: CardTileProps): React.JSX.Element {
   const kind =
     card.attributeText ?? card.trainerTypeText ?? card.energyTypeText ?? card.cardTypeText
   const meta = [card.rarityText, card.evolveText].filter(Boolean).join(' · ')
+  const addable = canAdd?.(card) ?? true
 
   return (
     <div className="card-tile-wrap">
@@ -77,8 +79,9 @@ function CardTile({ card, onSelect, onAddCard }: CardTileProps): React.JSX.Eleme
         <button
           type="button"
           className="icon-button card-tile__action"
-          aria-label={`将${card.name}添加到默认牌组`}
-          title="添加到默认牌组"
+          aria-label={`将${card.name}添加到牌组`}
+          title={addable ? '添加到牌组' : '已达上限'}
+          disabled={!addable}
           onClick={() => onAddCard(card)}
         >
           <Icon name="plus" size={18} />
@@ -104,6 +107,7 @@ export interface CardResultPaneProps {
   emptyAction?: ReactNode
   onRetry: () => void
   onLoadMore?: () => void
+  canAdd?: (card: CardSummary) => boolean
   onAddCard?: (card: CardSummary) => void
 }
 
@@ -118,6 +122,7 @@ export function CardResultPane({
   emptyAction,
   onRetry,
   onLoadMore,
+  canAdd,
   onAddCard
 }: CardResultPaneProps): React.JSX.Element {
   const [detail, setDetail] = useState<CardDetail | null>(null)
@@ -196,6 +201,7 @@ export function CardResultPane({
               card={card}
               onSelect={(item) => void openDetail(item)}
               onAddCard={onAddCard}
+              canAdd={canAdd}
             />
           ))}
         </div>
@@ -221,6 +227,7 @@ export function CardResultPane({
           loading={detailLoading}
           error={detailError}
           onClose={closeDetail}
+          canAdd={canAdd}
           onAddCard={onAddCard}
         />
       )}

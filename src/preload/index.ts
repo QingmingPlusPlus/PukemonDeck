@@ -23,7 +23,13 @@ const api: PukemonDeckApi = {
     create: (name) => ipcRenderer.invoke('decks:create', name),
     setDefault: (deckId) => ipcRenderer.invoke('decks:set-default', deckId),
     getCards: (deckId) => ipcRenderer.invoke('decks:cards', deckId),
-    addCard: (collectionId, cardId) => ipcRenderer.invoke('decks:add-card', collectionId, cardId)
+    addCard: (collectionId, cardId) => ipcRenderer.invoke('decks:add-card', collectionId, cardId),
+    rename: (deckId, name) => ipcRenderer.invoke('decks:rename', deckId, name),
+    remove: (deckId) => ipcRenderer.invoke('decks:remove', deckId),
+    addToDeck: (deckId, collectionId, cardId) =>
+      ipcRenderer.invoke('decks:add-to-deck', deckId, collectionId, cardId),
+    setQuantity: (deckId, collectionId, cardId, quantity) =>
+      ipcRenderer.invoke('decks:set-quantity', deckId, collectionId, cardId, quantity)
   },
   cardImage: {
     status: () => ipcRenderer.invoke('card-image:status'),
