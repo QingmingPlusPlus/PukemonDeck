@@ -2005,7 +2005,8 @@ code {
   flex: 1;
   min-height: 0;
   padding: 10px;
-  overflow: auto;
+  overflow-x: hidden;
+  overflow-y: auto;
 }
 
 .deck-panel__body .browse__empty,
@@ -2081,12 +2082,20 @@ code {
 .deck-group ul {
   display: grid;
   gap: 4px;
+  min-width: 0;
+  padding: 0;
+  margin: 0;
   list-style: none;
+}
+
+.deck-group li {
+  min-width: 0;
 }
 
 .deck-row {
   display: flex;
   align-items: center;
+  min-width: 0;
   gap: 9px;
   padding: 5px 6px;
   border: 1px solid var(--border);
