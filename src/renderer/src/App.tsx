@@ -9,7 +9,7 @@ import Settings from './components/Settings'
 import type { CardDatabaseStatus } from '../../shared/card-db'
 import type { CardImageProgress, CardImageStatus } from '../../shared/card-image'
 import type { CardSummary } from '../../shared/card-query'
-import { DECK_SIZE, MAX_COPIES } from '../../shared/decks'
+import { DECK_SIZE, MAX_CARD_QUANTITY, MAX_COPIES } from '../../shared/decks'
 
 const HOME_PAGES = {
   decks: { label: '牌组', icon: 'deck' },
@@ -199,7 +199,9 @@ function App(): React.JSX.Element {
             ? `牌组已满 ${DECK_SIZE} 张`
             : text.includes('copy-limit')
               ? `同名卡最多 ${MAX_COPIES} 张`
-              : '添加卡牌失败，请重试'
+              : text.includes('quantity-cap')
+                ? `单张卡最多 ${MAX_CARD_QUANTITY} 张`
+                : '添加卡牌失败，请重试'
         })
       }
     )

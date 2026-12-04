@@ -26,6 +26,7 @@ import {
   listDecks,
   renameDeck,
   setDeckCardQuantity,
+  setDeckValidation,
   setDefaultDeck
 } from './decks'
 import {
@@ -173,6 +174,9 @@ app.whenReady().then(() => {
     renameDeck(deckId, name)
   )
   ipcMain.handle('decks:remove', (_event, deckId: unknown) => deleteDeck(deckId))
+  ipcMain.handle('decks:set-validation', (_event, deckId: unknown, validate: unknown) =>
+    setDeckValidation(deckId, validate)
+  )
   ipcMain.handle(
     'decks:add-to-deck',
     (_event, deckId: unknown, collectionId: unknown, cardId: unknown) =>

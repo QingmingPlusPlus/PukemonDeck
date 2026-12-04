@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type FormEvent, type KeyboardEvent } from 'react'
 import {
   DECK_SIZE,
+  MAX_CARD_QUANTITY,
   MAX_COPIES,
   MAX_DECK_NAME_LENGTH,
   isBasicEnergy,
@@ -30,6 +31,7 @@ interface DeckPanelProps {
   onRename: (name: string) => Promise<void>
   onDelete: () => void
   onSetDefault: () => void
+  onToggleValidation: () => void
   onQuantity: (card: DeckCard, quantity: number) => void
   onRetry: () => void
 }
@@ -63,8 +65,14 @@ export default function DeckPanel(props: DeckPanelProps): React.JSX.Element {
     [cards]
   )
 
+  const validate = openDeck?.validate ?? true
+  const overTotal = validate && total > DECK_SIZE
+  const isOverCopies = (card: DeckCard): boolean =>
+    validate && !isBasicEnergy(card) && (copies.get(card.name) ?? 0) > MAX_COPIES
   const canIncrease = (card: DeckCard): boolean =>
-    total < DECK_SIZE && (isBasicEnergy(card) || (copies.get(card.name) ?? 0) < MAX_COPIES)
+    card.quantity < MAX_CARD_QUANTITY &&
+    (!validate ||
+      (total < DECK_SIZE && (isBasicEnergy(card) || (copies.get(card.name) ?? 0) < MAX_COPIES)))
 
   const submitCreate = async (event: FormEvent<HTMLFormElement>): Promise<void> => {
     event.preventDefault()
@@ -129,7 +137,7 @@ export default function DeckPanel(props: DeckPanelProps): React.JSX.Element {
               />
             )}
             <span
-              className={`deck-panel__count${total >= DECK_SIZE ? ' deck-panel__count--full' : ''}`}
+              className={`deck-panel__count${overTotal ? ' deck-panel__count--over' : validate && total >= DECK_SIZE ? ' deck-panel__count--full' : ''}`}
             >
               {total}/{DECK_SIZE}
             </span>
@@ -211,7 +219,10 @@ export default function DeckPanel(props: DeckPanelProps): React.JSX.Element {
                           />
                         </div>
                         <div className="deck-row__text">
-                          <span className="deck-row__name" title={card.name}>
+                          <span
+                            className={`deck-row__name${isOverCopies(card) ? ' deck-panel__over' : ''}`}
+                            title={card.name}
+                          >
                             {card.name}
                           </span>
                           <span className="deck-row__meta">
@@ -229,7 +240,9 @@ export default function DeckPanel(props: DeckPanelProps): React.JSX.Element {
                           >
                             <Icon name="minus" size={13} />
                           </button>
-                          <span>{card.quantity}</span>
+                          <span className={isOverCopies(card) ? 'deck-panel__over' : undefined}>
+                            {card.quantity}
+                          </span>
                           <button
                             className="icon-button icon-button--sm"
                             type="button"
@@ -281,7 +294,9 @@ export default function DeckPanel(props: DeckPanelProps): React.JSX.Element {
                       {deck.name}
                     </span>
                     {deck.isDefault && <span className="chip chip--accent">默认</span>}
-                    <span className="deck-panel__count">
+                    <span
+                      className={`deck-panel__count${deck.validate && deck.cardCount > DECK_SIZE ? ' deck-panel__count--over' : ''}`}
+                    >
                       {deck.cardCount}/{DECK_SIZE}
                     </span>
                   </button>
@@ -300,15 +315,30 @@ export default function DeckPanel(props: DeckPanelProps): React.JSX.Element {
           </p>
         )}
         {newName === null ? (
-          <button
-            className="button button--primary"
-            type="button"
-            disabled={!decks || busy}
-            onClick={() => setNewName('')}
-          >
-            <Icon name="plus" />
-            新建牌组
-          </button>
+          <div className="deck-panel__actions">
+            <button
+              className="button button--primary"
+              type="button"
+              disabled={!decks || busy}
+              onClick={() => setNewName('')}
+            >
+              <Icon name="plus" />
+              新建牌组
+            </button>
+            {openDeck && (
+              <button
+                className={`icon-button${openDeck.validate ? ' icon-button--active' : ''}`}
+                type="button"
+                title={openDeck.validate ? '数量校验：开' : '数量校验：关'}
+                aria-label="数量校验"
+                aria-pressed={openDeck.validate}
+                disabled={busy}
+                onClick={props.onToggleValidation}
+              >
+                <Icon name={openDeck.validate ? 'shield' : 'shield-off'} size={17} />
+              </button>
+            )}
+          </div>
         ) : (
           <form className="deck-panel__form" onSubmit={(event) => void submitCreate(event)}>
             <input

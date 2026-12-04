@@ -1,6 +1,7 @@
 import type { CardSummary } from '../shared/card-query'
 import {
   DECK_SIZE,
+  MAX_CARD_QUANTITY,
   MAX_COPIES,
   MAX_DECK_NAME_LENGTH,
   isBasicEnergy,
@@ -16,6 +17,7 @@ interface DeckRow {
   id: number
   name: string
   isDefault: number
+  validate: number
   cardCount: number
 }
 
@@ -29,20 +31,24 @@ interface DeckCardRow {
 export function listDecks(): DeckSummary[] {
   const rows = getUserDatabase()
     .prepare(
-      `SELECT d.id, d.name, d.is_default AS isDefault, COALESCE(SUM(c.quantity), 0) AS cardCount
+      `SELECT d.id, d.name, d.is_default AS isDefault, d.validate_limits AS validate, COALESCE(SUM(c.quantity), 0) AS cardCount
        FROM user_deck d
        LEFT JOIN user_deck_card c ON c.deck_id = d.id
        GROUP BY d.id
        ORDER BY d.id`
     )
     .all() as DeckRow[]
-  return rows.map((deck) => ({ ...deck, isDefault: Boolean(deck.isDefault) }))
+  return rows.map((deck) => ({
+    ...deck,
+    isDefault: Boolean(deck.isDefault),
+    validate: Boolean(deck.validate)
+  }))
 }
 
 function getDeckSummary(deckId: number): DeckSummary {
   const deck = getUserDatabase()
     .prepare(
-      `SELECT d.id, d.name, d.is_default AS isDefault, COALESCE(SUM(c.quantity), 0) AS cardCount
+      `SELECT d.id, d.name, d.is_default AS isDefault, d.validate_limits AS validate, COALESCE(SUM(c.quantity), 0) AS cardCount
        FROM user_deck d
        LEFT JOIN user_deck_card c ON c.deck_id = d.id
        WHERE d.id = ?
@@ -50,7 +56,7 @@ function getDeckSummary(deckId: number): DeckSummary {
     )
     .get(deckId) as DeckRow | undefined
   if (!deck) throw new Error('未找到该牌组')
-  return { ...deck, isDefault: Boolean(deck.isDefault) }
+  return { ...deck, isDefault: Boolean(deck.isDefault), validate: Boolean(deck.validate) }
 }
 
 function normalizeDeckName(rawName: unknown): string {
@@ -66,10 +72,15 @@ export function createDeck(rawName: unknown): DeckSummary {
     .prepare(
       `INSERT INTO user_deck (name, is_default)
        VALUES (?, NOT EXISTS (SELECT 1 FROM user_deck WHERE is_default = 1))
-       RETURNING id, name, is_default AS isDefault`
+       RETURNING id, name, is_default AS isDefault, validate_limits AS validate`
     )
     .get(name) as Omit<DeckRow, 'cardCount'>
-  return { ...deck, isDefault: Boolean(deck.isDefault), cardCount: 0 }
+  return {
+    ...deck,
+    isDefault: Boolean(deck.isDefault),
+    validate: Boolean(deck.validate),
+    cardCount: 0
+  }
 }
 
 export function renameDeck(rawId: unknown, rawName: unknown): DeckSummary {
@@ -78,6 +89,16 @@ export function renameDeck(rawId: unknown, rawName: unknown): DeckSummary {
   const result = getUserDatabase()
     .prepare('UPDATE user_deck SET name = ? WHERE id = ?')
     .run(name, deckId)
+  if (result.changes === 0) throw new Error('未找到该牌组')
+  return getDeckSummary(deckId)
+}
+
+export function setDeckValidation(rawId: unknown, rawValidate: unknown): DeckSummary {
+  const deckId = validateDeckId(rawId)
+  if (typeof rawValidate !== 'boolean') throw new Error('无效的校验开关')
+  const result = getUserDatabase()
+    .prepare('UPDATE user_deck SET validate_limits = ? WHERE id = ?')
+    .run(rawValidate ? 1 : 0, deckId)
   if (result.changes === 0) throw new Error('未找到该牌组')
   return getDeckSummary(deckId)
 }
@@ -138,12 +159,26 @@ function parseSnapshot(snapshot: string): CardSummary {
   return JSON.parse(snapshot) as CardSummary
 }
 
-/** 在牌组现有行的基础上，校验给 card 增加 delta 张是否违反规则。 */
+function readValidation(deckId: number): boolean {
+  const row = getUserDatabase()
+    .prepare('SELECT validate_limits AS validate FROM user_deck WHERE id = ?')
+    .get(deckId) as { validate: number } | undefined
+  return row ? Boolean(row.validate) : true
+}
+
+/**
+ * 在牌组现有行的基础上，校验给 card 增加 delta 张是否违反规则。
+ * 单张卡上限始终生效；总数与同名卡上限仅在 validate 为 true 时生效。
+ */
 function checkIncrease(
   rows: DeckCardRow[],
   card: Pick<CardSummary, 'name' | 'cardType' | 'energyTypeText'>,
-  delta: number
+  delta: number,
+  validate: boolean,
+  currentQuantity: number
 ): DeckMutationFailure | null {
+  if (currentQuantity + delta > MAX_CARD_QUANTITY) return 'quantity-cap'
+  if (!validate) return null
   const total = rows.reduce((sum, row) => sum + row.quantity, 0)
   if (total + delta > DECK_SIZE) return 'deck-full'
   if (!isBasicEnergy(card)) {
@@ -165,7 +200,9 @@ function addCardInTransaction(
   const [card] = getCardSummaries([{ collectionId, id: cardId }])
   if (!card) return 'not-found'
 
-  const blocked = checkIncrease(readDeckRows(deckId), card, 1)
+  const rows = readDeckRows(deckId)
+  const current = rows.find((row) => row.collectionId === collectionId && row.id === cardId)
+  const blocked = checkIncrease(rows, card, 1, readValidation(deckId), current?.quantity ?? 0)
   if (blocked) return blocked
 
   getUserDatabase()
@@ -211,7 +248,7 @@ export function setDeckCardQuantity(
     typeof rawQuantity !== 'number' ||
     !Number.isSafeInteger(rawQuantity) ||
     rawQuantity < 0 ||
-    rawQuantity > DECK_SIZE
+    rawQuantity > MAX_CARD_QUANTITY
   ) {
     throw new Error('无效的卡牌数量')
   }
@@ -233,7 +270,13 @@ export function setDeckCardQuantity(
 
       const delta = quantity - current.quantity
       if (delta > 0) {
-        const blocked = checkIncrease(rows, parseSnapshot(current.snapshot), delta)
+        const blocked = checkIncrease(
+          rows,
+          parseSnapshot(current.snapshot),
+          delta,
+          readValidation(deckId),
+          current.quantity
+        )
         if (blocked) return blocked
       }
       if (delta !== 0) {

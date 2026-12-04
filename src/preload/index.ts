@@ -26,6 +26,8 @@ const api: PukemonDeckApi = {
     addCard: (collectionId, cardId) => ipcRenderer.invoke('decks:add-card', collectionId, cardId),
     rename: (deckId, name) => ipcRenderer.invoke('decks:rename', deckId, name),
     remove: (deckId) => ipcRenderer.invoke('decks:remove', deckId),
+    setValidation: (deckId, validate) =>
+      ipcRenderer.invoke('decks:set-validation', deckId, validate),
     addToDeck: (deckId, collectionId, cardId) =>
       ipcRenderer.invoke('decks:add-to-deck', deckId, collectionId, cardId),
     setQuantity: (deckId, collectionId, cardId, quantity) =>

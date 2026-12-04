@@ -264,6 +264,12 @@ export function getUserDatabase(): Database.Database {
           PRIMARY KEY (deck_id, collection_id, card_id)
         );
       `)
+      const columns = db.prepare('PRAGMA table_info(user_deck)').all() as { name: string }[]
+      if (!columns.some((column) => column.name === 'validate_limits')) {
+        db.exec(
+          'ALTER TABLE user_deck ADD COLUMN validate_limits INTEGER NOT NULL DEFAULT 1 CHECK (validate_limits IN (0, 1))'
+        )
+      }
     })()
   } catch (error) {
     db.close()

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { CardSummary } from '../../../shared/card-query'
 import {
   DECK_SIZE,
+  MAX_CARD_QUANTITY,
   MAX_COPIES,
   isBasicEnergy,
   type DeckCard,
@@ -15,6 +16,7 @@ import DeckPanel from './DeckPanel'
 const FAILURE_TEXT: Record<DeckMutationFailure, string> = {
   'deck-full': `牌组已满 ${DECK_SIZE} 张`,
   'copy-limit': `同名卡最多 ${MAX_COPIES} 张`,
+  'quantity-cap': `单张卡最多 ${MAX_CARD_QUANTITY} 张`,
   'not-found': '未找到该卡牌'
 }
 
@@ -83,10 +85,16 @@ export default function DeckBuilder(): React.JSX.Element {
     return { total: sum, copies: copyMap, quantities: quantityMap }
   }, [cards])
 
+  const validate = openDeck?.validate ?? true
+
   const canAdd = useCallback(
-    (card: CardSummary): boolean =>
-      total < DECK_SIZE && (isBasicEnergy(card) || (copies.get(card.name) ?? 0) < MAX_COPIES),
-    [total, copies]
+    (card: CardSummary): boolean => {
+      const quantity = quantities.get(`${card.collectionId}:${card.id}`) ?? 0
+      if (quantity >= MAX_CARD_QUANTITY) return false
+      if (!validate) return true
+      return total < DECK_SIZE && (isBasicEnergy(card) || (copies.get(card.name) ?? 0) < MAX_COPIES)
+    },
+    [validate, total, copies, quantities]
   )
 
   const open = (id: number): void => {
@@ -193,6 +201,24 @@ export default function DeckBuilder(): React.JSX.Element {
     }
   }
 
+  const setValidation = async (next: boolean): Promise<void> => {
+    if (openId === null) return
+    setBusy(true)
+    try {
+      const updated = await window.api.decks.setValidation(openId, next)
+      setDecks(
+        (current) =>
+          current?.map((deck) =>
+            deck.id === updated.id ? { ...deck, validate: updated.validate } : deck
+          ) ?? null
+      )
+    } catch {
+      setNotice('切换数量校验失败')
+    } finally {
+      setBusy(false)
+    }
+  }
+
   const canEdit = openDeck !== null && cards !== null
 
   return (
@@ -219,6 +245,7 @@ export default function DeckBuilder(): React.JSX.Element {
         onRename={rename}
         onDelete={() => void remove()}
         onSetDefault={() => void setDefault()}
+        onToggleValidation={() => void setValidation(!validate)}
         onQuantity={setQuantity}
         onRetry={() => {
           setLoadError(false)

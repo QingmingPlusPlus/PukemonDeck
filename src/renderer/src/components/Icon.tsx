@@ -20,6 +20,8 @@ export type IconName =
   | 'edit'
   | 'trash'
   | 'minus'
+  | 'shield'
+  | 'shield-off'
 
 const PATHS: Record<IconName, ReactNode> = {
   search: (
@@ -115,7 +117,19 @@ const PATHS: Record<IconName, ReactNode> = {
       <path d="M10 11v5M14 11v5" />
     </>
   ),
-  minus: <path d="M5 12h14" />
+  minus: <path d="M5 12h14" />,
+  shield: (
+    <>
+      <path d="M12 3 4.5 6v5.5c0 4.5 3.2 8 7.5 9.5 4.3-1.5 7.5-5 7.5-9.5V6L12 3Z" />
+      <path d="m9 12 2.2 2.2L15.5 10" />
+    </>
+  ),
+  'shield-off': (
+    <>
+      <path d="M12 3 4.5 6v5.5c0 4.5 3.2 8 7.5 9.5 4.3-1.5 7.5-5 7.5-9.5V6L12 3Z" />
+      <path d="M4 4l16 16" />
+    </>
+  )
 }
 
 interface IconProps {

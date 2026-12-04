@@ -1970,6 +1970,28 @@ code {
   font-weight: 700;
 }
 
+.deck-panel__count--over,
+.deck-panel__over {
+  color: var(--danger);
+  font-weight: 700;
+}
+
+.deck-panel__actions {
+  display: flex;
+  gap: 8px;
+}
+
+.deck-panel__actions > .button {
+  flex: 1;
+  min-width: 0;
+}
+
+.deck-panel__actions > .icon-button {
+  flex-shrink: 0;
+  width: 34px;
+  height: 34px;
+}
+
 .deck-panel__confirm {
   height: 34px;
   padding: 0 10px;
